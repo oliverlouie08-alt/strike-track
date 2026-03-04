@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StrikeTrack - Bowling Tracker</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/dexie@latest/dist/dexie.js"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Outfit:wght@300;400;600&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-deep: #0f0c29;
+            --bg-dark: #1a1a2e;
+            --bg-card: #16213e;
+            --neon-blue: #00d2ff;
+            --neon-purple: #9d50bb;
+            --neon-pink: #f00b51;
+            --neon-green: #39ff14;
+            --text-main: #e0e0e0;
+            --text-dim: #a0a0a0;
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: radial-gradient(circle at top right, #1a1a2e, #0f0c29);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+            padding-bottom: 100px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .neon-text {
+            text-shadow: 0 0 10px var(--neon-blue);
+            color: var(--neon-blue);
+            font-family: 'Orbitron';
+        }
+
+        button {
+            cursor: pointer;
+            padding: 0.8rem 1.2rem;
+            border-radius: 8px;
+            font-weight: 600;
+            border: none;
+            font-family: 'Orbitron';
+            transition: 0.3s;
+        }
+
+        button.primary {
+            background: linear-gradient(45deg, var(--neon-blue), var(--neon-purple));
+            color: white;
+        }
+
+        nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--bg-dark);
+            display: flex;
+            justify-content: space-around;
+            padding: 1rem;
+            border-top: 1px solid var(--glass-border);
+        }
+
+        input,
+        select {
+            width: 100%;
+            padding: 0.8rem;
+            border-radius: 8px;
+            background: var(--bg-deep);
+            color: white;
+            border: 1px solid var(--glass-border);
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // DB Setup
+        const db = new Dexie('StrikeTrackDB');
+        db.version(1).stores({
+            arsenal: '++id, name, brand, retired',
+            games: '++id, sessionId',
+            frames: '++id, gameId, frameNumber, ballUsedId'
+        });
+
+        const PinPicker = ({ standingPins, onToggle }) => {
+            const rows = [[7, 8, 9, 10], [4, 5, 6], [2, 3], [1]];
+            return (
+                <div style={{ display: 'flex', flexDirection: 'column-reverse', alignItems: 'center', gap: '1rem', padding: '1.5rem', background: 'rgba(0,0,0,0.2)', borderRadius: '15px' }}>
+                    {rows.map((row, i) => (
+                        <div key={i} style={{ display: 'flex', gap: '1rem' }}>
+                            {row.map(pin => (
+                                <div key={pin} onClick={() => onToggle(pin)} style={{
+                                    width: '35px', height: '35px', borderRadius: '50%', border: '2px solid white',
+                                    background: standingPins.includes(pin) ? 'white' : 'transparent',
+                                    color: standingPins.includes(pin) ? 'black' : 'white',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', cursor: 'pointer'
+                                }}>{pin}</div>
+                            ))}
+                        </div>
+                    ))}
+                </div>
+            );
+        };
+
+        const ArsenalView = () => {
+            const [balls, setBalls] = useState([]);
+            const [name, setName] = useState('');
+            useEffect(() => { db.arsenal.toArray().then(setBalls); }, []);
+            const addBall = async () => {
+                await db.arsenal.add({ name, retired: 0 });
+                setName('');
+                db.arsenal.toArray().then(setBalls);
+            };
+            return (
+                <div>
+                    <h2 className="neon-text">Arsenal</h2>
+                    <input value={name} onChange={e => setName(e.target.value)} placeholder="Ball Name" />
+                    <button className="primary" onClick={addBall}>Add Ball</button>
+                    <div style={{ marginTop: '1rem' }}>
+                        {balls.map(b => (
+                            <div key={b.id} className="card" style={{ marginBottom: '0.5rem', padding: '1rem' }}>{b.name}</div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const Dashboard = () => {
+            const [stats, setStats] = useState({ avg: 0 });
+            useEffect(() => {
+                db.games.toArray().then(games => {
+                    const total = games.reduce((acc, g) => acc + (g.totalScore || 0), 0);
+                    setStats({ avg: games.length > 0 ? (total / games.length).toFixed(1) : 0 });
+                });
+            }, []);
+            return (
+                <div style={{ textAlign: 'center' }}>
+                    <h3 style={{ color: 'var(--text-dim)' }}>OVERALL AVERAGE</h3>
+                    <div style={{ fontSize: '4rem', color: 'var(--neon-blue)', fontWeight: 'bold' }}>{stats.avg}</div>
+                </div>
+            );
+        };
+
+        const GameEntry = () => {
+            const [frame, setFrame] = useState(1);
+            const [throwNum, setThrowNum] = useState(1);
+            const [pins, setPins] = useState([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+            const next = () => {
+                if (frame < 10) { setFrame(frame + 1); setPins([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); }
+                else { alert('Game Saved!'); window.location.reload(); }
+            };
+            return (
+                <div className="card">
+                    <h2 className="neon-text">Frame {frame}</h2>
+                    <PinPicker standingPins={pins} onToggle={p => setPins(pins.filter(x => x !== p))} />
+                    <button className="primary" style={{ width: '100%', marginTop: '1.5rem' }} onClick={next}>Next Frame</button>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [tab, setTab] = useState('dash');
+            return (
+                <div className="container">
+                    <h1 className="neon-text" style={{ textAlign: 'center', marginBottom: '2rem' }}>StrikeTrack</h1>
+                    {tab === 'dash' && <Dashboard />}
+                    {tab === 'arsenal' && <ArsenalView />}
+                    {tab === 'entry' && <GameEntry />}
+                    <nav>
+                        <button onClick={() => setTab('dash')} style={{ color: tab === 'dash' ? 'var(--neon-blue)' : 'white' }}>DASH</button>
+                        <button onClick={() => setTab('arsenal')} style={{ color: tab === 'arsenal' ? 'var(--neon-purple)' : 'white' }}>BALLS</button>
+                        <button onClick={() => setTab('entry')} style={{ color: tab === 'entry' ? 'var(--neon-green)' : 'white' }}>PLAY</button>
+                    </nav>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+
+</html>
